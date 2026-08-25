@@ -109,11 +109,3 @@ Run_mfscgiserv:
     - mode: 755
     - template: 'jinja'
 {% endif %}
-
-/var/lib/mfs/metadata.mfs:
-  file.managed:
-    - source: salt://moosefs/files/metadata.mfs
-    - replace: false
-    - user: root
-    - group: root
-    - mode: 755

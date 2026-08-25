@@ -1,0 +1,7 @@
+target-version = "py39"
+line-length = 100
+
+builtins = ["__salt__", "__opts__"]
+
+[lint]
+select = ["E", "F", "I", "B", "UP", "C4", "SIM", "RUF"]

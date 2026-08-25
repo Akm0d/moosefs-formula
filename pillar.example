@@ -87,3 +87,19 @@ mfsmount_config:
   mfswritecachesize: 1
   mfsioretries: 2
   mount_point: [ '/mnt/moose' , '/media/test' ]
+# Optional arguments for safety states. Including each hardening SLS is the
+# explicit opt-in; the legacy formula states do not include them automatically.
+moosefs:
+  master:
+    recovery:
+      # Must match DATA_PATH in the effective mfsmaster configuration.
+      backup_root: /var/backups
+      data_path: /var/lib/mfs
+      validate_timeout: 60
+      restore_timeout: 1800
+  chunkserver:
+    hdd_config: /etc/mfs/mfshdd.cfg
+  client:
+    healthcheck:
+      path: /mnt/mfs
+      timeout: 15

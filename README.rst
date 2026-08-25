@@ -123,4 +123,38 @@ mfscachemode have the following option ( True / "YES" / "ALWAYS" , False / "NO" 
       mfswritecachesize: 1
       mfsioretries: 2
       mount_point: [ '/mnt/moose' , '/media/test' ]
+Safety state module
+===================
 
+The formula ships a ``moosefs`` custom state module for consumers that need
+fail-closed operational checks around package and service states.  Invoking a
+custom state is the opt-in boundary; none of these operations run merely by
+installing or including the legacy formula states.
+
+``moosefs.master_recovered`` performs offline recovery only when the master is
+inactive and usable live metadata is absent.  It requires the canonical
+``metadata.mfs.back``, validates it with ``mfsmetadump -s HEAD``, snapshots it
+and available changelogs plus a nonempty ``metadata.crc`` when present, then
+runs ``mfsmaster -a restore``.  ``data_path`` must match ``DATA_PATH`` in the
+effective mfsmaster configuration: the state examines files at ``data_path``,
+but the restore command follows mfsmaster's own configuration.  Alternate
+``metadata_ml.mfs.back*`` files are manual disaster-recovery inputs and are
+never promoted automatically.  The state never initializes an empty namespace
+and never uses ``-i``.
+
+``moosefs.chunk_storage_mounted`` validates that every active path in
+``mfshdd.cfg`` is a real mountpoint.  It does not mount or format storage.
+
+``moosefs.client_usable`` reads ``/proc/self/mountinfo`` without touching the
+target, requires a MooseFS FUSE mount, and performs its responsiveness probe
+under a strict timeout.
+
+The optional ``moosefs.hardening.master``, ``moosefs.hardening.chunkserver``,
+and ``moosefs.hardening.client`` states provide pillar-backed wrappers.  They
+are not included by the legacy formula states, so including one is explicit
+opt-in.  Arguments and conservative defaults are shown in ``pillar.example``.
+Consumers remain responsible for role selection and for placing explicit
+requisites between these states and package, config, mount, and service states.
+
+The legacy master state no longer installs a bundled ``metadata.mfs`` seed.
+Namespace creation and alternate-backup promotion are intentionally manual.

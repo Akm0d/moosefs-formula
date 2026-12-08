@@ -172,7 +172,15 @@ def _moosefs_mount(path, mountinfo="/proc/self/mountinfo"):
                 continue
             fstype = _mountinfo_unescape(fields[separator + 1])
             source = _mountinfo_unescape(fields[separator + 2])
-            return fstype in {"fuse", "fuse.moosefs"} and source.startswith("mfs#")
+            # Legacy MooseFS FUSE mount representation.
+            if fstype in {"fuse", "fuse.moosefs"} and source.startswith("mfs#"):
+                return True
+
+            # Native FUSE3 MooseFS mount representation.
+            if fstype == "fuse.mfs":
+                return bool(re.fullmatch(r".+:\d+", source))
+
+            return False
     return False
 
 

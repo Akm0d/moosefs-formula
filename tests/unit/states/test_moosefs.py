@@ -299,3 +299,25 @@ def test_client_health_missing_mount_in_test_mode(tmp_path, monkeypatch):
     assert ret["result"] is None
     assert ret["changes"] == {}
     assert "would be checked" in ret["comment"]
+
+
+def test_client_health_accepts_native_fuse3_mount(tmp_path):
+    mountinfo = _mountinfo(
+        tmp_path,
+        "303 25 0:49 / /mnt/mfs rw - fuse.mfs mfsmaster:9421 rw\\n",
+    )
+    MOOSEFS.__salt__["cmd.run_all"] = lambda *args, **kwargs: {
+        "retcode": 0,
+        "stdout": "ok",
+    }
+    ret = MOOSEFS.client_usable("/mnt/mfs", mountinfo=mountinfo)
+    assert ret["result"] is True
+
+
+def test_client_health_rejects_unrelated_fuse_mount(tmp_path):
+    mountinfo = _mountinfo(
+        tmp_path,
+        "303 25 0:49 / /mnt/mfs rw - fuse.sshfs mfsmaster:9421 rw\\n",
+    )
+    ret = MOOSEFS.client_usable("/mnt/mfs", mountinfo=mountinfo)
+    assert ret["result"] is False

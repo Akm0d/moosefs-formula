@@ -185,6 +185,12 @@ def client_usable(name, timeout=15, mountinfo="/proc/self/mountinfo"):
         ret.update(result=False, comment=f"Cannot inspect kernel mount table: {exc}")
         return ret
     if not mounted:
+        if __opts__.get("test", False):
+            ret.update(
+                result=None,
+                comment=f"MooseFS mount {name} would be checked after mounting",
+            )
+            return ret
         ret.update(result=False, comment=f"MooseFS FUSE mount is not present at {name}")
         return ret
     check = _run(["timeout", str(timeout), "stat", "-t", os.path.join(name, ".")], timeout + 2)

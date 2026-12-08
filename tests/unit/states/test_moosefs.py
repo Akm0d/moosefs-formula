@@ -281,3 +281,21 @@ def test_client_health_accepts_responsive_mount(tmp_path):
     MOOSEFS.__salt__["cmd.run_all"] = lambda *args, **kwargs: {"retcode": 0, "stdout": "ok"}
     ret = MOOSEFS.client_usable("/mnt/mfs", mountinfo=_mountinfo(tmp_path))
     assert ret["result"] is True
+
+
+def test_client_health_missing_mount_in_test_mode(tmp_path, monkeypatch):
+    MOOSEFS.__opts__["test"] = True
+
+    def unexpected_probe(*args, **kwargs):
+        raise AssertionError("Unmounted filesystem must not be probed")
+
+    monkeypatch.setattr(MOOSEFS, "_run", unexpected_probe)
+
+    ret = MOOSEFS.client_usable(
+        "/mnt/mfs",
+        mountinfo=_mountinfo(tmp_path, ""),
+    )
+
+    assert ret["result"] is None
+    assert ret["changes"] == {}
+    assert "would be checked" in ret["comment"]

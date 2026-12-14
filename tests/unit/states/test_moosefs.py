@@ -321,3 +321,67 @@ def test_client_health_rejects_unrelated_fuse_mount(tmp_path):
     )
     ret = MOOSEFS.client_usable("/mnt/mfs", mountinfo=mountinfo)
     assert ret["result"] is False
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        "ActiveState=active\nSubState=running\nMainPID=123\n",
+        "ActiveState=inactive\nSubState=dead\nMainPID=0\n",
+        "ActiveState=activating\nSubState=start\nMainPID=0\n",
+        "ActiveState=activating\nSubState=start-pre\nMainPID=123\n",
+        "",
+    ],
+)
+def test_boot_recovery_refuses_unsafe_service_state(status):
+    import subprocess
+
+    response = subprocess.CompletedProcess([], 0, stdout=status)
+
+    with patch("subprocess.run", return_value=response):
+        with patch.object(MOOSEFS, "master_recovered") as recover:
+            assert MOOSEFS.boot_recovery_main([]) == 1
+            recover.assert_not_called()
+
+
+@pytest.mark.parametrize("success", [True, False])
+def test_boot_recovery_propagates_recovery_result(success):
+    import subprocess
+
+    response = subprocess.CompletedProcess(
+        [],
+        0,
+        stdout=(
+            "ActiveState=activating\n"
+            "SubState=start-pre\n"
+            "MainPID=0\n"
+        ),
+    )
+
+    result = {
+        "result": success,
+        "changes": {},
+        "comment": "Recovery result",
+    }
+
+    with patch("subprocess.run", return_value=response):
+        with patch.object(
+            MOOSEFS, "master_recovered", return_value=result
+        ) as recover:
+            assert MOOSEFS.boot_recovery_main([]) == (
+                0 if success else 1
+            )
+            recover.assert_called_once()
+
+
+def test_boot_recovery_refuses_failed_systemctl_query():
+    import subprocess
+
+    response = subprocess.CompletedProcess(
+        [], 1, stdout="systemctl failed"
+    )
+
+    with patch("subprocess.run", return_value=response):
+        with patch.object(MOOSEFS, "master_recovered") as recover:
+            assert MOOSEFS.boot_recovery_main([]) == 1
+            recover.assert_not_called()

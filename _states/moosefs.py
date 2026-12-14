@@ -210,3 +210,104 @@ def client_usable(name, timeout=15, mountinfo="/proc/self/mountinfo"):
         return ret
     ret["comment"] = f"MooseFS mount {name} is responsive"
     return ret
+
+
+def boot_recovery_main(argv=None):
+    """Run guarded recovery from the systemd master pre-start phase."""
+    import argparse
+    import subprocess
+    import sys
+
+    parser = argparse.ArgumentParser(
+        description="Guarded MooseFS master boot recovery"
+    )
+    parser.add_argument("--service", default="moosefs-master")
+    parser.add_argument("--data-path", default="/var/lib/mfs")
+    parser.add_argument("--backup-root", default="/var/backups")
+    parser.add_argument("--validate-timeout", type=int, default=60)
+    parser.add_argument("--restore-timeout", type=int, default=1800)
+    args = parser.parse_args(argv)
+
+    def run_all(command, timeout, **kwargs):
+        executable = {
+            "mfsmaster": "/usr/sbin/mfsmaster",
+            "mfsmetadump": "/usr/sbin/mfsmetadump",
+        }
+        command = [
+            executable.get(command[0], command[0]),
+            *command[1:],
+        ]
+
+        try:
+            result = subprocess.run(
+                command,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
+            return {
+                "retcode": result.returncode,
+                "stdout": result.stdout,
+            }
+        except subprocess.TimeoutExpired:
+            return {"retcode": 124, "stdout": "Command timed out"}
+        except OSError as exc:
+            return {"retcode": 1, "stdout": str(exc)}
+
+    status = run_all(
+        [
+            "/usr/bin/systemctl",
+            "show",
+            args.service,
+            "--property=ActiveState,SubState,MainPID",
+        ],
+        timeout=10,
+    )
+
+    properties = dict(
+        line.split("=", 1)
+        for line in status["stdout"].splitlines()
+        if "=" in line
+    )
+
+    if (
+        status["retcode"] != 0
+        or properties.get("ActiveState") != "activating"
+        or properties.get("SubState") != "start-pre"
+        or properties.get("MainPID") != "0"
+    ):
+        print(
+            "Refusing recovery outside the master pre-start phase",
+            file=sys.stderr,
+        )
+        return 1
+
+    global __salt__, __opts__
+
+    __salt__ = {
+        "service.status": lambda service: False,
+        "cmd.run_all": run_all,
+    }
+    __opts__ = {"test": False}
+
+    result = master_recovered(
+        "systemd-master-recovery",
+        service=args.service,
+        data_path=args.data_path,
+        backup_root=args.backup_root,
+        validate_timeout=args.validate_timeout,
+        restore_timeout=args.restore_timeout,
+    )
+
+    print(result["comment"])
+
+    if result["changes"]:
+        print(result["changes"])
+
+    return 0 if result["result"] is True else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(boot_recovery_main())
